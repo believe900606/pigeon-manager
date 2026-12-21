@@ -496,7 +496,21 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
               </div>
 
               <div className="space-y-3">
-                {list.map(t => (
+              {list
+  .filter((t) => {
+    const hasDate = Boolean(String(t.date || '').trim());
+    if (!hasDate) return false;
+    const textBlob = `${t.type || ''} ${t.location || ''} ${t.note || ''}`;
+    if (textBlob.includes('鴿車')) return true;
+    const hasPlace = Boolean(String(t.location || '').trim());
+    const hasCost =
+      (Number(t.fuel) || 0) > 0 ||
+      (Number(t.wage) || 0) > 0 ||
+      (Number(t.toll) || 0) > 0 ||
+      (Number(t.total) || 0) > 0;
+    return hasPlace || hasCost;
+  })
+  .map(t => (
                   <div key={t.id} className="bg-white rounded-3xl p-4 border border-[#EFEAE0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
@@ -511,11 +525,12 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
                       {t.note && <p className="text-xs text-[#8D99AE] mt-0.5">備註：{t.note}</p>}
                     </div>
                     <div className="text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-[#F5F2EB]">
-                    <p className="text-xs text-[#8D99AE]">
-  {t.fuelPrice ? `油價 $${t.fuelPrice} ・ ` : ''}油資 ${t.fuel} + 通行費 ${t.toll}
-</p>
-                      <p className="text-xl font-bold text-[#3D405B]">${(Number(t.fuel) + Number(t.toll)).toLocaleString()}</p>
-                    </div>
+<p className="text-xs text-[#8D99AE]">
+        {t.fuelPrice ? `油價 $${t.fuelPrice} ・ ` : ''}油資 ${t.fuel} + 通行費 ${t.toll}
+        {Number(t.wage) ? ` + 工資 ${t.wage}` : ''}
+      </p>
+      <p className="text-xl font-bold text-[#3D405B]">${getTrainingRowTotal(t).toLocaleString()}</p>
+</div>
                   </div>
                 ))}
               </div>
@@ -549,13 +564,16 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
             {selectedLocation && (
               <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] space-y-3">
                 <h3 className="font-bold text-[#3D405B]">「{selectedLocation}」過往花費明細</h3>
-                {locationRecords.map(r => (
+{locationRecords.map(r => (
                   <div key={r.id} className="bg-[#FDFBF7] rounded-2xl p-4 flex justify-between items-center border border-[#EFEAE0]">
                     <div>
                       <p className="font-medium">{r.date}（{r.mileage} km）</p>
-                      <p className="text-xs text-[#8D99AE]">油資 ${r.fuel} / 通行費 ${r.toll}</p>
+                      <p className="text-xs text-[#8D99AE]">
+                        油資 ${r.fuel} / 通行費 ${r.toll}
+                        {Number(r.wage) ? ` / 工資 $${r.wage}` : ''}
+                      </p>
                     </div>
-                    <p className="text-lg font-bold text-[#E07A5F]">${Number(r.fuel) + Number(r.toll)}</p>
+                    <p className="text-lg font-bold text-[#E07A5F]">${getTrainingRowTotal(r).toLocaleString()}</p>
                   </div>
                 ))}
               </div>
