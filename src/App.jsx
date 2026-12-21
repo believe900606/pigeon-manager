@@ -8,7 +8,7 @@ import {
 // 【重要】部署後端後，將 Google Apps Script 網址貼在這裡
 // 留空時會使用內建的測試假資料方便預覽
 // ==========================================
-const GOOGLE_SCRIPT_URL = '';
+const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyiSOsvoDg15fQzFOIX9g9QVUQIDjgO8V1ZBI61dXCPSm2Ba1X4UPyQV7X3rF6LCww/exec';
 
 // 預設測試資料（尚未串接試算表時顯示）
 const MOCK_DATA = {
@@ -43,7 +43,106 @@ function getDaysLeft(buyDateStr, daysLast) {
   today.setHours(0, 0, 0, 0);
   return Math.ceil((expireDate - today) / (1000 * 60 * 60 * 24));
 }
+function parseTrainingDate(rawDate) {
+  if (!rawDate) return null;
+  const cleaned = String(rawDate).trim().replace(/\//g, '-');
+  const match = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  return new Date(year, month - 1, day);
+}
 
+function formatTrainingMD(dateObj) {
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${m}/${d}`;
+}
+
+function toTrainingISO(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getTrainingWeekRange(rawDate) {
+  const dateObj = parseTrainingDate(rawDate);
+  if (!dateObj) return null;
+
+  const dayOfWeek = dateObj.getDay();
+  const start = new Date(dateObj);
+  start.setDate(dateObj.getDate() - dayOfWeek);
+
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+
+  return {
+    key: `${toTrainingISO(start)}_${toTrainingISO(end)}`,
+    label: `${formatTrainingMD(start)}~${formatTrainingMD(end)}`,
+    startISO: toTrainingISO(start),
+  };
+}
+
+function getTrainingRowTotal(item) {
+  if (item.total !== '' && item.total !== undefined && !Number.isNaN(Number(item.total))) {
+    return Number(item.total);
+  }
+  return (Number(item.fuel) || 0) + (Number(item.wage) || 0) + (Number(item.toll) || 0);
+}
+
+function WeeklyTrainingsSection({ trainings = [] }) {
+  const weekOptions = useMemo(() => {
+    const map = new Map();
+    trainings.forEach((item) => {
+      const range = getTrainingWeekRange(item.date);
+      if (range && !map.has(range.key)) {
+        map.set(range.key, range);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.startISO.localeCompare(a.startISO));
+  }, [trainings]);
+
+  const [selectedWeekKey, setSelectedWeekKey] = useState('');
+  const activeWeekKey = selectedWeekKey || weekOptions[0]?.key || '';
+
+  const filteredTrainings = useMemo(() => {
+    if (!activeWeekKey) return trainings;
+    return trainings.filter((item) => getTrainingWeekRange(item.date)?.key === activeWeekKey);
+  }, [trainings, activeWeekKey]);
+
+  const weeklyTotal = useMemo(() => {
+    return filteredTrainings.reduce((sum, item) => sum + getTrainingRowTotal(item), 0);
+  }, [filteredTrainings]);
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+        <label htmlFor="week-select">選擇週次：</label>
+        <select
+          id="week-select"
+          value={activeWeekKey}
+          onChange={(e) => setSelectedWeekKey(e.target.value)}
+        >
+          {weekOptions.map((w) => (
+            <option key={w.key} value={w.key}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+        <span>本週合計：${weeklyTotal.toLocaleString()}</span>
+      </div>
+
+      {filteredTrainings.map((row, idx) => (
+        <div key={row.id || `${row.date}-${idx}`}>
+          {row.date}（{row.day}）｜{row.type}｜{row.start} → {row.location}｜${getTrainingRowTotal(row).toLocaleString()}
+          {row.note ? `｜${row.note}` : ''}
+        </div>
+      ))}
+    </div>
+  );
+}
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [data, setData] = useState(MOCK_DATA);
@@ -79,7 +178,15 @@ export default function App() {
     try {
       const res = await fetch(`${GOOGLE_SCRIPT_URL}?action=getAll`);
       const json = await res.json();
-      if (json && json.trainings) setData(json);
+     if (json && Array.isArray(json.trainings)) {
+        setData((prev) => ({
+          trainings: json.trainings.length ? json.trainings : prev.trainings,
+          feeds: json.feeds?.length ? json.feeds : prev.feeds,
+          supplements: json.supplements?.length ? json.supplements : prev.supplements,
+          pairings: json.pairings?.length ? json.pairings : prev.pairings,
+          appearances: json.appearances?.length ? json.appearances : prev.appearances,
+        }));
+      }
       showNotice('已同步最新試算表資料');
     } catch (err) {
       showNotice('同步失敗，目前顯示離線資料');
@@ -129,18 +236,23 @@ export default function App() {
     }
   };
 
-  // 取得最新一週的週次
+  // 取得最新一週的週次（改用 date 自動計算，不依賴試算表的 week 欄）
   const latestWeek = useMemo(() => {
     if (!data.trainings.length) return '';
-    const weeks = [...new Set(data.trainings.map(t => t.week))].sort().reverse();
-    return weeks[0];
+    const ranges = data.trainings
+      .map((t) => getTrainingWeekRange(t.date))
+      .filter(Boolean)
+      .sort((a, b) => b.startISO.localeCompare(a.startISO));
+    return ranges[0]?.key || '';
   }, [data.trainings]);
 
   // 篩選最新外訓
   const latestTrainings = useMemo(() => {
-    return data.trainings.filter(t =>
-      t.week === latestWeek &&
-      (latestPayerFilter === '全' || t.payer === latestPayerFilter)
+    if (!latestWeek) return [];
+    return data.trainings.filter(
+      (t) =>
+        getTrainingWeekRange(t.date)?.key === latestWeek &&
+        (latestPayerFilter === '全' || t.payer === latestPayerFilter)
     );
   }, [data.trainings, latestWeek, latestPayerFilter]);
 
@@ -333,10 +445,12 @@ export default function App() {
           const setFilter = isLatest ? setLatestPayerFilter : setHistoryPayerFilter;
           const list = isLatest ? latestTrainings : historyTrainings;
           const totalCost = list.reduce((s, t) => s + Number(t.toll) + Number(t.fuel), 0);
-
+console.log('DEBUG trainings raw:', data?.trainings);
+console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
           return (
             <div className="space-y-4">
-              <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <WeeklyTrainingsSection trainings={list} />
+                      <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-lg text-[#3D405B]">
                     {isLatest ? `最新外訓明細 (${latestWeek})` : '歷史外訓紀錄'}
