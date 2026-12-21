@@ -71,9 +71,10 @@ function getTrainingWeekRange(rawDate) {
   const dateObj = parseTrainingDate(rawDate);
   if (!dateObj) return null;
 
-  const dayOfWeek = dateObj.getDay();
+  const dayOfWeek = dateObj.getDay(); // 0=日, 1=一, ..., 6=六
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const start = new Date(dateObj);
-  start.setDate(dateObj.getDate() - dayOfWeek);
+  start.setDate(dateObj.getDate() + diffToMonday);
 
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
@@ -134,9 +135,11 @@ function WeeklyTrainingsSection({ trainings = [] }) {
         <span>本週合計：${weeklyTotal.toLocaleString()}</span>
       </div>
 
-      {filteredTrainings.map((row, idx) => (
+     {filteredTrainings.map((row, idx) => (
         <div key={row.id || `${row.date}-${idx}`}>
-          {row.date}（{row.day}）｜{row.type}｜{row.start} → {row.location}｜${getTrainingRowTotal(row).toLocaleString()}
+          {row.date}（{row.day}）｜{row.type}｜{row.start} → {row.location}
+          {row.fuelPrice ? `｜油價 $${row.fuelPrice}` : ''}
+          ｜${getTrainingRowTotal(row).toLocaleString()}
           {row.note ? `｜${row.note}` : ''}
         </div>
       ))}
@@ -159,8 +162,9 @@ export default function App() {
   // 油資試算小工具
   const [showFuelCalc, setShowFuelCalc] = useState(false);
   const [calcMileage, setCalcMileage] = useState('');
-  const [fuelConsumption, setFuelConsumption] = useState('10'); // 每公升跑幾公里
-  const [fuelPrice, setFuelPrice] = useState('30'); // 每公升油價
+const [fuelConsumption, setFuelConsumption] = useState('12'); // 預設 12 km/L
+const [fuelPrice, setFuelPrice] = useState('30'); // 抓不到時的預設油價
+const [cpcStatus, setCpcStatus] = useState(''); // 顯示是否已連線中油
 
   // 前端新增表單狀態
   const [showAddModal, setShowAddModal] = useState(null); // 'feed' | 'supplement' | 'pairing' | 'appearance'
@@ -198,7 +202,26 @@ export default function App() {
   useEffect(() => {
     fetchData();
   }, []);
+const fetchCpcFuelPrice = async () => {
+  try {
+    // 透過免費代理避免前端直接打中油被 CORS 擋掉
+    const targetUrl = 'https://www.cpc.com.tw/GetOilPriceJson.aspx?type=TodayOilPriceString';
+    const res = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`);
+    const json = await res.json();
+    // json.sPrice2 通常是 95無鉛（sPrice1=92無鉛, sPrice2=95無鉛, sPrice3=98無鉛, sPrice5=超級柴油）
+    const price95 = json?.sPrice2 || json?.sPrice1;
+    if (price95 && !Number.isNaN(Number(price95))) {
+      setFuelPrice(String(price95));
+      setCpcStatus(`已同步中油 95無鉛：$${price95}/L`);
+    }
+  } catch {
+    setCpcStatus('無法連線中油，目前使用預設/手動油價');
+  }
+};
 
+useEffect(() => {
+  fetchCpcFuelPrice();
+}, []);
   // 寫入資料到試算表 (供股東在網頁直接新增)
   const handleAddSubmit = async (e) => {
     e.preventDefault();
@@ -488,7 +511,9 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
                       {t.note && <p className="text-xs text-[#8D99AE] mt-0.5">備註：{t.note}</p>}
                     </div>
                     <div className="text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-[#F5F2EB]">
-                      <p className="text-xs text-[#8D99AE]">油資 ${t.fuel} + 通行費 ${t.toll}</p>
+                    <p className="text-xs text-[#8D99AE]">
+  {t.fuelPrice ? `油價 $${t.fuelPrice} ・ ` : ''}油資 ${t.fuel} + 通行費 ${t.toll}
+</p>
                       <p className="text-xl font-bold text-[#3D405B]">${(Number(t.fuel) + Number(t.toll)).toLocaleString()}</p>
                     </div>
                   </div>
@@ -676,6 +701,9 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
                     type="number" value={fuelPrice} onChange={e => setFuelPrice(e.target.value)}
                     className="w-full mt-1 px-3 py-2 rounded-2xl border border-[#EFEAE0] bg-[#FDFBF7]"
                   />
+                  {cpcStatus && (
+                    <p className="text-[11px] text-[#8D99AE] mt-1">{cpcStatus}</p>
+                  )}
                 </div>
               </div>
             </div>
