@@ -135,14 +135,7 @@ function WeeklyTrainingsSection({ trainings = [] }) {
         <span>本週合計：${weeklyTotal.toLocaleString()}</span>
       </div>
 
-     {filteredTrainings.map((row, idx) => (
-        <div key={row.id || `${row.date}-${idx}`}>
-          {row.date}（{row.day}）｜{row.type}｜{row.start} → {row.location}
-          {row.fuelPrice ? `｜油價 $${row.fuelPrice}` : ''}
-          ｜${getTrainingRowTotal(row).toLocaleString()}
-          {row.note ? `｜${row.note}` : ''}
-        </div>
-      ))}
+ 
     </div>
   );
 }
@@ -467,7 +460,7 @@ useEffect(() => {
           const filterVal = isLatest ? latestPayerFilter : historyPayerFilter;
           const setFilter = isLatest ? setLatestPayerFilter : setHistoryPayerFilter;
           const list = isLatest ? latestTrainings : historyTrainings;
-          const totalCost = list.reduce((s, t) => s + Number(t.toll) + Number(t.fuel), 0);
+const totalCost = list.reduce((s, t) => s + getTrainingRowTotal(t), 0);
 console.log('DEBUG trainings raw:', data?.trainings);
 console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
           return (
@@ -476,7 +469,7 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
                       <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-lg text-[#3D405B]">
-                    {isLatest ? `最新外訓明細 (${latestWeek})` : '歷史外訓紀錄'}
+{isLatest ? `最新外訓明細 (${getTrainingWeekRange(list[0]?.date)?.label || latestWeek})` : '歷史外訓紀錄'}
                   </h2>
                   <p className="text-sm text-[#8D99AE]">目前篩選合計：<span className="font-bold text-[#E07A5F]">${totalCost.toLocaleString()}</span></p>
                 </div>
