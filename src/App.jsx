@@ -12,27 +12,11 @@ const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyiSOsvoDg15f
 
 // 預設測試資料（尚未串接試算表時顯示）
 const MOCK_DATA = {
-  trainings: [
-    { id: 1, date: '2026-12-21', week: 'W51', location: '新竹香山', mileage: 85, toll: 40, fuel: 255, payer: 'A股東', note: '順風' },
-    { id: 2, date: '2026-12-20', week: 'W51', location: '苗栗通霄', mileage: 130, toll: 80, fuel: 390, payer: 'B股東', note: '多雲' },
-    { id: 3, date: '2026-12-19', week: 'W51', location: '台中清水', mileage: 185, toll: 120, fuel: 555, payer: 'A股東', note: '晴天' },
-    { id: 4, date: '2026-12-12', week: 'W50', location: '新竹香山', mileage: 85, toll: 40, fuel: 248, payer: 'A股東', note: '早放' },
-    { id: 5, date: '2026-12-11', week: 'W50', location: '彰化鹿港', mileage: 240, toll: 160, fuel: 720, payer: 'B股東', note: '微風' },
-  ],
-  feeds: [
-    { id: 1, name: '綜合清除飼料 (25kg)', buyDate: '2026-12-10', cost: 850, daysLast: 14, buyer: 'A股東' },
-    { id: 2, name: '營養幼鴿飼料 (25kg)', buyDate: '2026-11-28', cost: 920, daysLast: 20, buyer: '男友' },
-  ],
-  supplements: [
-    { id: 1, name: '電解質維他命粉', buyDate: '2026-12-01', cost: 650, daysLast: 30, buyer: '男友' },
-    { id: 2, name: '肝精保護液', buyDate: '2026-11-20', cost: 1200, daysLast: 28, buyer: 'A股東' },
-  ],
-  pairings: [
-    { id: 1, pairDate: '2026-12-01', male: 'T24-10288 (灰)', female: 'T25-88312 (斑)', note: '第一巢，預計 12/20 孵化' },
-  ],
-  appearances: [
-    { id: 1, ringNo: 'T26-50112', feather: '灰白條', eye: '黃眼砂面厚', wing: '主羽寬厚破風佳', note: '龍骨高且扎實' },
-  ]
+  trainings: [],
+  feeds: [],
+  supplements: [],
+  pairings: [],
+  appearances: [],
 };
 
 // 計算剩餘天數工具函數
@@ -117,14 +101,17 @@ function WeeklyTrainingsSection({ trainings = [] }) {
     return filteredTrainings.reduce((sum, item) => sum + getTrainingRowTotal(item), 0);
   }, [filteredTrainings]);
 
-  return (
-    <div>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-        <label htmlFor="week-select">選擇週次：</label>
+return (
+    <div className="bg-white rounded-3xl px-4 py-3.5 border border-[#EFEAE0] flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span className="text-xs px-2.5 py-1 rounded-full bg-[#F5F2EB] text-[#6D6875] font-medium shrink-0">
+          週次小計
+        </span>
         <select
           id="week-select"
           value={activeWeekKey}
           onChange={(e) => setSelectedWeekKey(e.target.value)}
+          className="px-3 py-1.5 rounded-xl border border-[#EFEAE0] bg-[#FDFBF7] text-sm font-bold text-[#3D405B] focus:outline-none"
         >
           {weekOptions.map((w) => (
             <option key={w.key} value={w.key}>
@@ -132,10 +119,16 @@ function WeeklyTrainingsSection({ trainings = [] }) {
             </option>
           ))}
         </select>
-        <span>本週合計：${weeklyTotal.toLocaleString()}</span>
       </div>
 
- 
+      <div className="text-right ml-auto">
+        <p className="text-[11px] text-[#8D99AE] leading-none mb-1">
+          共 {filteredTrainings.length} 趟
+        </p>
+        <p className="text-lg font-bold text-[#3D405B] tabular-nums leading-none">
+          ${weeklyTotal.toLocaleString()}
+        </p>
+      </div>
     </div>
   );
 }
@@ -156,7 +149,7 @@ export default function App() {
   const [showFuelCalc, setShowFuelCalc] = useState(false);
   const [calcMileage, setCalcMileage] = useState('');
 const [fuelConsumption, setFuelConsumption] = useState('12'); // 預設 12 km/L
-const [fuelPrice, setFuelPrice] = useState('30'); // 抓不到時的預設油價
+const [fuelPrice, setFuelPrice] = useState('32.7'); // 抓不到時的預設油價
 const [cpcStatus, setCpcStatus] = useState(''); // 顯示是否已連線中油
 
   // 前端新增表單狀態
@@ -273,11 +266,15 @@ useEffect(() => {
   }, [data.trainings, latestWeek, latestPayerFilter]);
 
   // 篩選歷史外訓
-  const historyTrainings = useMemo(() => {
-    return data.trainings.filter(t =>
-      historyPayerFilter === '全' || t.payer === historyPayerFilter
-    );
-  }, [data.trainings, historyPayerFilter]);
+const historyTrainings = useMemo(() => {
+  return data.trainings
+    .filter((t) => historyPayerFilter === '全' || t.payer === historyPayerFilter)
+    .sort((a, b) => {
+      const da = parseTrainingDate(a.date)?.getTime() || 0;
+      const db = parseTrainingDate(b.date)?.getTime() || 0;
+      return db - da;
+    });
+}, [data.trainings, historyPayerFilter]);
 
   // 計算提醒清單（剩餘 <= 5 天）
   const alerts = useMemo(() => {
@@ -291,13 +288,13 @@ useEffect(() => {
   }, [data.feeds, data.supplements]);
 
   // 所有放鴿地點清單
-  const allLocations = useMemo(() => {
-    return [...new Set(data.trainings.map(t => t.location))];
+ const allLocations = useMemo(() => {
+    return [...new Set(data.trainings.map((t) => String(t.location || '').trim()).filter(Boolean))];
   }, [data.trainings]);
 
   const locationRecords = useMemo(() => {
     if (!selectedLocation) return [];
-    return data.trainings.filter(t => t.location === selectedLocation);
+ return data.trainings.filter((t) => String(t.location || '').trim() === selectedLocation);
   }, [data.trainings, selectedLocation]);
 
   const navItems = [
@@ -410,26 +407,42 @@ useEffect(() => {
             )}
 
             {/* 本週外訓摘要 */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] shadow-sm">
-                <p className="text-xs text-[#8D99AE]">本週 ({latestWeek}) 總花費</p>
-                <p className="text-2xl font-bold text-[#3D405B] mt-1">
-                  ${data.trainings.filter(t => t.week === latestWeek).reduce((sum, t) => sum + Number(t.toll) + Number(t.fuel), 0).toLocaleString()}
-                </p>
-              </div>
-              <div className="bg-[#E8F1EC] rounded-3xl p-5 border border-[#D4E4DB]">
-                <p className="text-xs text-[#4A6B5D]">A股東 本週應付</p>
-                <p className="text-2xl font-bold text-[#2F5243] mt-1">
-                  ${data.trainings.filter(t => t.week === latestWeek && t.payer === 'A股東').reduce((sum, t) => sum + Number(t.toll) + Number(t.fuel), 0).toLocaleString()}
-                </p>
-              </div>
-              <div className="bg-[#F4ECE1] rounded-3xl p-5 border border-[#E6D8C3] col-span-2 sm:col-span-1">
-                <p className="text-xs text-[#7D6B5D]">B股東 本週應付</p>
-                <p className="text-2xl font-bold text-[#5C4938] mt-1">
-                  ${data.trainings.filter(t => t.week === latestWeek && t.payer === 'B股東').reduce((sum, t) => sum + Number(t.toll) + Number(t.fuel), 0).toLocaleString()}
-                </p>
-              </div>
-            </div>
+{(() => {
+              const currentWeekTrainings = data.trainings.filter(
+                (t) => getTrainingWeekRange(t.date)?.key === latestWeek
+              );
+              const weekLabel = getTrainingWeekRange(currentWeekTrainings[0]?.date)?.label || '本週';
+              const totalAll = currentWeekTrainings.reduce((sum, t) => sum + getTrainingRowTotal(t), 0);
+              const totalA = currentWeekTrainings
+                .filter((t) => t.payer === 'A股東')
+                .reduce((sum, t) => sum + getTrainingRowTotal(t), 0);
+              const totalB = currentWeekTrainings
+                .filter((t) => t.payer === 'B股東')
+                .reduce((sum, t) => sum + getTrainingRowTotal(t), 0);
+
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0] shadow-sm">
+                    <p className="text-xs text-[#8D99AE]">本週 ({weekLabel}) 總花費</p>
+                    <p className="text-2xl font-bold text-[#3D405B] mt-1 tabular-nums">
+                      ${totalAll.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-[#E8F1EC] rounded-3xl p-5 border border-[#D4E4DB]">
+                    <p className="text-xs text-[#4A6B5D]">A股東 本週應付</p>
+                    <p className="text-2xl font-bold text-[#2F5243] mt-1 tabular-nums">
+                      ${totalA.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-[#F4ECE1] rounded-3xl p-5 border border-[#E6D8C3] col-span-2 sm:col-span-1">
+                    <p className="text-xs text-[#7D6B5D]">B股東 本週應付</p>
+                    <p className="text-2xl font-bold text-[#5C4938] mt-1 tabular-nums">
+                      ${totalB.toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 長輩友善：快速新增區 */}
             <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0]">
@@ -537,16 +550,16 @@ console.log('DEBUG list:', list, 'latestWeek:', latestWeek);
             <div className="bg-white rounded-3xl p-5 border border-[#EFEAE0]">
               <h2 className="font-bold text-lg text-[#3D405B] mb-2">放鴿地點過往支出參考</h2>
               <p className="text-sm text-[#8D99AE] mb-4">點選想去的地點，自動跳出過往花費紀錄供今天決策參考：</p>
-              <div className="flex flex-wrap gap-2">
+ <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {allLocations.map(loc => (
                   <button
                     key={loc}
                     onClick={() => setSelectedLocation(loc)}
-                    className={`px-4 py-2.5 rounded-2xl text-sm font-medium transition ${
-                      selectedLocation === loc
-                        ? 'bg-[#81B29A] text-white shadow-sm'
-                        : 'bg-[#F5F2EB] text-[#4A4E57] hover:bg-[#EAE5D9]'
-                    }`}
+ className={`px-3.5 py-2.5 rounded-2xl text-sm font-medium transition text-center truncate ${
+  selectedLocation === loc
+    ? 'bg-[#81B29A] text-white shadow-sm'
+    : 'bg-[#F5F2EB] text-[#4A4E57] hover:bg-[#EAE5D9]'
+}`}
                   >
                     📍 {loc}
                   </button>
