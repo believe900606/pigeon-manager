@@ -77,61 +77,73 @@ function getTrainingRowTotal(item) {
   return (Number(item.fuel) || 0) + (Number(item.wage) || 0) + (Number(item.toll) || 0);
 }
 
-function WeeklyTrainingsSection({ trainings = [] }) {
-  const weekOptions = useMemo(() => {
-    const map = new Map();
-    trainings.forEach((item) => {
-      const range = getTrainingWeekRange(item.date);
-      if (range && !map.has(range.key)) {
-        map.set(range.key, range);
-      }
-    });
-    return Array.from(map.values()).sort((a, b) => b.startISO.localeCompare(a.startISO));
-  }, [trainings]);
+const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六'];
 
-  const [selectedWeekKey, setSelectedWeekKey] = useState('');
-  const activeWeekKey = selectedWeekKey || weekOptions[0]?.key || '';
+  return (
+    <div className="space-y-2.5">
+      <div className="bg-white rounded-3xl px-4 py-3.5 border border-[#EFEAE0] flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-xs px-2.5 py-1 rounded-full bg-[#F5F2EB] text-[#6D6875] font-medium shrink-0">
+            週次小計
+          </span>
+          <select
+            id="week-select"
+            value={activeWeekKey}
+            onChange={(e) => setSelectedWeekKey(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-[#EFEAE0] bg-[#FDFBF7] text-sm font-bold text-[#3D405B] focus:outline-none"
+          >
+            {weekOptions.map((w) => (
+              <option key={w.key} value={w.key}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
-  const filteredTrainings = useMemo(() => {
-    if (!activeWeekKey) return trainings;
-    return trainings.filter((item) => getTrainingWeekRange(item.date)?.key === activeWeekKey);
-  }, [trainings, activeWeekKey]);
-
-  const weeklyTotal = useMemo(() => {
-    return filteredTrainings.reduce((sum, item) => sum + getTrainingRowTotal(item), 0);
-  }, [filteredTrainings]);
-
-return (
-    <div className="bg-white rounded-3xl px-4 py-3.5 border border-[#EFEAE0] flex flex-wrap items-center justify-between gap-3 shadow-sm">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className="text-xs px-2.5 py-1 rounded-full bg-[#F5F2EB] text-[#6D6875] font-medium shrink-0">
-          週次小計
-        </span>
-        <select
-          id="week-select"
-          value={activeWeekKey}
-          onChange={(e) => setSelectedWeekKey(e.target.value)}
-          className="px-3 py-1.5 rounded-xl border border-[#EFEAE0] bg-[#FDFBF7] text-sm font-bold text-[#3D405B] focus:outline-none"
-        >
-          {weekOptions.map((w) => (
-            <option key={w.key} value={w.key}>
-              {w.label}
-            </option>
-          ))}
-        </select>
+        <div className="text-right ml-auto">
+          <p className="text-[11px] text-[#8D99AE] leading-none mb-1">
+            共 {filteredTrainings.length} 趟
+          </p>
+          <p className="text-lg font-bold text-[#3D405B] tabular-nums leading-none">
+            ${weeklyTotal.toLocaleString()}
+          </p>
+        </div>
       </div>
 
-      <div className="text-right ml-auto">
-        <p className="text-[11px] text-[#8D99AE] leading-none mb-1">
-          共 {filteredTrainings.length} 趟
-        </p>
-        <p className="text-lg font-bold text-[#3D405B] tabular-nums leading-none">
-          ${weeklyTotal.toLocaleString()}
-        </p>
-      </div>
+      {filteredTrainings.length > 0 && (
+        <div className="bg-white rounded-3xl px-4 py-3 border border-[#EFEAE0] divide-y divide-[#F5F2EB]">
+          {filteredTrainings.map((item, idx) => {
+            const d = parseTrainingDate(item.date);
+            const weekday = d ? `(${weekdayLabels[d.getDay()]})` : '';
+            const routeText = [item.type, item.location].filter(Boolean).join('｜');
+            const rowTotal = getTrainingRowTotal(item);
+
+            return (
+              <div
+                key={item.id || `${item.date}-${idx}`}
+                className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-xs text-[#5C5866]"
+              >
+                <div className="min-w-0 leading-relaxed">
+                  <span className="font-medium text-[#3D405B] tabular-nums">
+                    {item.date}{weekday}
+                  </span>
+                  {routeText && (
+                    <span className="text-[#6D6875]"> ｜{routeText}</span>
+                  )}
+                  {item.fuelPrice && (
+                    <span className="text-[#8D99AE] tabular-nums"> ｜油價 ${item.fuelPrice}</span>
+                  )}
+                </div>
+                <span className="font-bold text-[#3D405B] tabular-nums shrink-0">
+                  ${rowTotal.toLocaleString()}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
-}
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [data, setData] = useState(MOCK_DATA);
