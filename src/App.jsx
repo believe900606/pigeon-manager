@@ -77,7 +77,31 @@ function getTrainingRowTotal(item) {
   return (Number(item.fuel) || 0) + (Number(item.wage) || 0) + (Number(item.toll) || 0);
 }
 
-const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六'];
+function WeeklyTrainingsSection({ trainings = [] }) {
+  const weekOptions = useMemo(() => {
+    const map = new Map();
+    trainings.forEach((item) => {
+      const range = getTrainingWeekRange(item.date);
+      if (range && !map.has(range.key)) {
+        map.set(range.key, range);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.startISO.localeCompare(a.startISO));
+  }, [trainings]);
+
+  const [selectedWeekKey, setSelectedWeekKey] = useState('');
+  const activeWeekKey = selectedWeekKey || weekOptions[0]?.key || '';
+
+  const filteredTrainings = useMemo(() => {
+    if (!activeWeekKey) return trainings;
+    return trainings.filter((item) => getTrainingWeekRange(item.date)?.key === activeWeekKey);
+  }, [trainings, activeWeekKey]);
+
+  const weeklyTotal = useMemo(() => {
+    return filteredTrainings.reduce((sum, item) => sum + getTrainingRowTotal(item), 0);
+  }, [filteredTrainings]);
+
+  const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六'];
 
   return (
     <div className="space-y-2.5">
@@ -144,6 +168,7 @@ const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六'];
       )}
     </div>
   );
+}
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [data, setData] = useState(MOCK_DATA);
